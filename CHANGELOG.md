@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** `DOWNLOAD_MAX_REDIRECTS` and `CALLBACK_MAX_REDIRECTS`. Neither the content download
+  nor the status callback follows redirects any more: a 3xx fails the download and parks the
+  callback, so an open redirect on an allowed origin cannot lead elsewhere.
+- The callback client no longer refuses private network addresses, so a Nextcloud on the local
+  network works outside dev too. publish's `ALLOWED_NEXTCLOUD_ORIGINS` limits where callbacks go.
+
 ## [0.7.0] - 2026-11-26
 
 Update together with publish 0.6.0, which stores every site in its `static_site` table and passes

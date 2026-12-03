@@ -10,11 +10,9 @@ parameters:
     # Defaults for the status callback options, used when the env var is not set.
     env(CALLBACK_TIMEOUT_SECONDS): '5'
     env(CALLBACK_MAX_DURATION_SECONDS): '10'
-    env(CALLBACK_MAX_REDIRECTS): '0'
     # Defaults for the content download options, used when the env var is not set.
     env(DOWNLOAD_MAX_DURATION_SECONDS): '300'
     env(DOWNLOAD_TIMEOUT_SECONDS): '30'
-    env(DOWNLOAD_MAX_REDIRECTS): '3'
 
 services:
     # default configuration for services in *this* file
@@ -55,27 +53,13 @@ services:
     # The PATCH runs while the message is unacked, so keep these well below consumer_timeout.
     App\Job\StatusNotifier:
         arguments:
-            $httpClient: '@app.http_client.no_private_network'
             $timeoutSeconds: '%env(int:CALLBACK_TIMEOUT_SECONDS)%'
             $maxDurationSeconds: '%env(int:CALLBACK_MAX_DURATION_SECONDS)%'
-            $maxRedirects: '%env(int:CALLBACK_MAX_REDIRECTS)%'
-
-    # Refuses requests to private addresses, also after redirects and DNS resolution.
-    app.http_client.no_private_network:
-        class: Symfony\Component\HttpClient\NoPrivateNetworkHttpClient
-        arguments: ['@http_client']
 
     App\Job\ContentDownloader:
         arguments:
             $maxDurationSeconds: '%env(int:DOWNLOAD_MAX_DURATION_SECONDS)%'
             $timeoutSeconds: '%env(int:DOWNLOAD_TIMEOUT_SECONDS)%'
-            $maxRedirects: '%env(int:DOWNLOAD_MAX_REDIRECTS)%'
-
-when@dev:
-    services:
-        # The dev callback endpoint (collectives-api-mock) has a private Docker address.
-        app.http_client.no_private_network:
-            alias: http_client
 
 when@test:
     services:

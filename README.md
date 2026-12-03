@@ -53,7 +53,7 @@ serializer and never reaches the handler. The fields the handler reads:
 | `slug`                 | unique across sites; names the published site under `SITES_DIR`        |
 | `title`                | create and update: the heading on every rendered page                      |
 | `content_download_url` | create and update: the archive to fetch                                    |
-| `callback_status_url`  | where the outcome is PATCHed; private network addresses are refused, except in dev |
+| `callback_status_url`  | where the outcome is PATCHed                                           |
 | `render_options`       | optional, any JSON value; passed to `SiteBuilder::build()` unchecked       |
 
 `created_at` is decoded but never read.
@@ -112,10 +112,8 @@ treat a terminal status as final. The payload is specified in
 | `PUBLISH_BASE_URL`              | yes      | none                   | The public URL `SITES_DIR` is served at. `publish_url` is `<base>/<slug>/`                       |
 | `DOWNLOAD_TIMEOUT_SECONDS`      | no       | `30`                   | Idle timeout of the content download                                                             |
 | `DOWNLOAD_MAX_DURATION_SECONDS` | no       | `300`                  | Maximum total duration of the content download                                                   |
-| `DOWNLOAD_MAX_REDIRECTS`        | no       | `3`                    | Redirects followed for the content download                                                      |
 | `CALLBACK_TIMEOUT_SECONDS`      | no       | `5`                    | Idle timeout of the status callback PATCH                                                        |
 | `CALLBACK_MAX_DURATION_SECONDS` | no       | `10`                   | Maximum total duration of the status callback PATCH; keep it well below `consumer_timeout`       |
-| `CALLBACK_MAX_REDIRECTS`        | no       | `0`                    | Redirects followed for the status callback PATCH                                                 |
 | `LOG_LEVEL`                     | no       | `info`, `debug` in dev | Lowest level logged: `debug`, `info`, `notice`, `warning`, `error`                               |
 | `SENTRY_DSN`                    | no       | none                   | Sentry or GlitchTip DSN; prod only, unset sends nothing                                          |
 
@@ -188,8 +186,7 @@ php bin/console messenger:consume builds
 ```
 
 This needs a RabbitMQ broker at that DSN (publish's dev stack exposes `5672` on
-`127.0.0.1`) and `ext-amqp` on the host. `.env` sets `APP_ENV=prod`, where the callback
-client refuses private addresses, so a local callback receiver needs `APP_ENV=dev`.
+`127.0.0.1`) and `ext-amqp` on the host.
 
 ## Docker
 

@@ -151,11 +151,11 @@ final class BuildJobHandlerTest extends TestCase
         $workspace = $this->jobWorkspace();
 
         return new BuildJobHandler(
-            new ContentDownloader($contentClient ?? $this->client, maxDurationSeconds: 300, timeoutSeconds: 30, maxRedirects: 3),
+            new ContentDownloader($contentClient ?? $this->client, maxDurationSeconds: 300, timeoutSeconds: 30),
             new ArchiveExtractor(new Filesystem($this->logger())),
             new SiteRenderer(),
             $workspace,
-            new StatusNotifier($this->callbackClient, $this->logger(), timeoutSeconds: 5, maxDurationSeconds: 10, maxRedirects: 0),
+            new StatusNotifier($this->callbackClient, $this->logger(), timeoutSeconds: 5, maxDurationSeconds: 10),
             $this->statusStore(),
             $this->logger(),
         );

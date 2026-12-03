@@ -107,7 +107,7 @@ final class BuildFailureHandlerTest extends TestCase
     {
         return new BuildFailureHandler(
             $this->jobWorkspace(),
-            new StatusNotifier($callbackClient ?? $this->callbackClient, $this->logger(), timeoutSeconds: 5, maxDurationSeconds: 10, maxRedirects: 0),
+            new StatusNotifier($callbackClient ?? $this->callbackClient, $this->logger(), timeoutSeconds: 5, maxDurationSeconds: 10),
             $this->statusStore(),
             $this->logger(),
             $this->buildsDir(),
@@ -498,7 +498,7 @@ final class BuildFailureHandlerTest extends TestCase
     {
         $handler = new BuildFailureHandler(
             $this->jobWorkspace(),
-            new StatusNotifier($this->callbackClient, $this->logger(), timeoutSeconds: 5, maxDurationSeconds: 10, maxRedirects: 0),
+            new StatusNotifier($this->callbackClient, $this->logger(), timeoutSeconds: 5, maxDurationSeconds: 10),
             $this->statusStore(),
             $this->logger(),
             '/srv',

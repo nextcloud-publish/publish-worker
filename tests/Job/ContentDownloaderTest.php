@@ -45,7 +45,7 @@ final class ContentDownloaderTest extends TestCase
      */
     private function contentDownloader(MockHttpClient $client): ContentDownloader
     {
-        return new ContentDownloader($client, maxDurationSeconds: 300, timeoutSeconds: 30, maxRedirects: 3);
+        return new ContentDownloader($client, maxDurationSeconds: 300, timeoutSeconds: 30);
     }
 
     /**
@@ -92,6 +92,8 @@ final class ContentDownloaderTest extends TestCase
     public static function provideErrorStatuses(): array
     {
         return [
+            '301' => [301],
+            '302' => [302],
             '404' => [404],
             '403' => [403],
             '500' => [500],

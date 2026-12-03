@@ -10,13 +10,12 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * Fetches a build job's content archive into that job's input folder.
- * Redirects are capped, and the response is streamed to disk rather than buffered in memory.
+ * Redirects are not followed, and the response is streamed to disk rather than buffered in memory.
  * publish has already checked that the URL is http or https with a host.
  *
  * @param HttpClientInterface $httpClient The http client to use to download the content.
  * @param int $maxDurationSeconds The maximum duration in seconds for the http request.
  * @param int $timeoutSeconds The timeout in seconds for the http request.
- * @param int $maxRedirects The maximum number of redirects for the http request.
  */
 final class ContentDownloader
 {
@@ -27,7 +26,6 @@ final class ContentDownloader
         private readonly HttpClientInterface $httpClient,
         private readonly int $maxDurationSeconds,
         private readonly int $timeoutSeconds,
-        private readonly int $maxRedirects,
     ) {
     }
 
@@ -87,7 +85,7 @@ final class ContentDownloader
         $response = $this->httpClient->request('GET', $url, [
             'max_duration' => $this->maxDurationSeconds,  // whole transfer, so a slow drip cannot hang the worker
             'timeout' => $this->timeoutSeconds,            // idle time between chunks
-            'max_redirects' => $this->maxRedirects,
+            'max_redirects' => 0,
             'buffer' => false,                             // stream it; never hold the archive in memory
         ]);
 
