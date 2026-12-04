@@ -18,7 +18,6 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * @param LoggerInterface $logger The app logger.
  * @param int $timeoutSeconds The timeout in seconds for the http request.
  * @param int $maxDurationSeconds The maximum duration in seconds for the http request.
- * @param int $maxRedirects The maximum number of redirects for the http request.
  */
 final class StatusNotifier
 {
@@ -34,7 +33,6 @@ final class StatusNotifier
         private readonly LoggerInterface $logger,
         private readonly int $timeoutSeconds,
         private readonly int $maxDurationSeconds,
-        private readonly int $maxRedirects,
     ) {
     }
 
@@ -104,7 +102,7 @@ final class StatusNotifier
                 'headers' => ['OCS-APIRequest' => 'true'],
                 'timeout' => $this->timeoutSeconds,
                 'max_duration' => $this->maxDurationSeconds,
-                'max_redirects' => $this->maxRedirects,
+                'max_redirects' => 0,
             ]);
 
             // Blocks until the response headers arrive.

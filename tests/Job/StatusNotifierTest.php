@@ -49,7 +49,7 @@ final class StatusNotifierTest extends TestCase
      */
     private function statusNotifier(MockHttpClient $client): StatusNotifier
     {
-        return new StatusNotifier($client, new Logger('app', [$this->logged]), timeoutSeconds: 5, maxDurationSeconds: 10, maxRedirects: 0);
+        return new StatusNotifier($client, new Logger('app', [$this->logged]), timeoutSeconds: 5, maxDurationSeconds: 10);
     }
 
     /**
@@ -136,13 +136,13 @@ final class StatusNotifierTest extends TestCase
 
     public function testPassesTheConfiguredLimitsToTheRequest(): void
     {
-        (new StatusNotifier($this->recordingClient(), new NullLogger(), timeoutSeconds: 7, maxDurationSeconds: 11, maxRedirects: 2))
+        (new StatusNotifier($this->recordingClient(), new NullLogger(), timeoutSeconds: 7, maxDurationSeconds: 11))
             ->notifyPublished(self::URL, self::PUBLISH_URL);
         $seen = $this->seenRequest();
 
         self::assertEquals(7, $seen['options']['timeout'] ?? null);
         self::assertEquals(11, $seen['options']['max_duration'] ?? null);
-        self::assertSame(2, $seen['options']['max_redirects'] ?? null);
+        self::assertSame(0, $seen['options']['max_redirects'] ?? null);
     }
 
     /**
@@ -224,7 +224,7 @@ final class StatusNotifierTest extends TestCase
         $this->notify(new MockHttpClient(new MockResponse('', ['http_code' => $code])));
     }
 
-    /** max_redirects is 0: a callback that moved has to be re-supplied by the client, not followed to wherever it now points. */
+    /** Redirects are not followed: a callback that moved has to be re-supplied by the client, not followed to wherever it now points. */
     public function testARedirectIsPermanentBecauseWeDoNotFollowIt(): void
     {
         $this->expectException(\InvalidArgumentException::class);
