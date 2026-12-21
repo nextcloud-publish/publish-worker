@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-21
+
+### Changed
+
+- **Breaking:** requires ssg-library `^0.5` instead of `^0.4`. In `render_options`, `layout`
+  (`wiki` or `topnav`) now picks the layout and `theme` a color palette, so a build that sends
+  `{"theme": "topnav"}` gets the `wiki` layout. An unknown key or an unsupported value is ignored
+  instead of failing the build; only `render_options` that is not a JSON object still does.
+
 ### Removed
 
 - **Breaking:** `DOWNLOAD_MAX_REDIRECTS` and `CALLBACK_MAX_REDIRECTS`. Neither the content download
@@ -14,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   callback, so an open redirect on an allowed origin cannot lead elsewhere.
 - The callback client no longer refuses private network addresses, so a Nextcloud on the local
   network works outside dev too. publish's `ALLOWED_NEXTCLOUD_ORIGINS` limits where callbacks go.
+
+### Security
+
+- Symfony 8.1.15 and league/commonmark 2.10.15, which fix 45 advisories in the packages the worker
+  uses.
 
 ## [0.7.0] - 2026-11-26
 
@@ -165,7 +179,8 @@ need the new name.
   GHCR.
 - Pre-commit hooks that run the CI lint and test steps.
 
-[Unreleased]: https://github.com/nextcloud-publish/publish-worker/compare/0.7.0...HEAD
+[Unreleased]: https://github.com/nextcloud-publish/publish-worker/compare/0.7.1...HEAD
+[0.7.1]: https://github.com/nextcloud-publish/publish-worker/releases/tag/0.7.1
 [0.7.0]: https://github.com/nextcloud-publish/publish-worker/releases/tag/0.7.0
 [0.6.0]: https://github.com/nextcloud-publish/publish-worker/releases/tag/0.6.0
 [0.5.0]: https://github.com/nextcloud-publish/publish-worker/releases/tag/0.5.0
