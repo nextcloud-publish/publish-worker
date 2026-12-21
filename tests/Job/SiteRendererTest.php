@@ -97,9 +97,9 @@ final class SiteRendererTest extends TestCase
         self::assertGreaterThan(0, (new SiteRenderer())->render($nested, $this->outputDir, 'my_collective'));
     }
 
-    public function testForwardsTheThemeRenderOptionToSiteBuilder(): void
+    public function testForwardsTheLayoutRenderOptionToSiteBuilder(): void
     {
-        (new SiteRenderer())->render($this->contentDir, $this->outputDir, 'my_collective', ['theme' => 'topnav']);
+        (new SiteRenderer())->render($this->contentDir, $this->outputDir, 'my_collective', ['layout' => 'topnav']);
 
         self::assertStringContainsString(
             '`topnav` layout',
@@ -107,12 +107,21 @@ final class SiteRendererTest extends TestCase
         );
     }
 
-    /** The worker passes render_options on unchecked; ssg-library rejects what it does not support. */
-    public function testInvalidRenderOptionsAreRejectedBySiteBuilder(): void
+    /** The worker passes render_options on unchecked; ssg-library rejects anything but a JSON object. */
+    public function testRenderOptionsThatAreNotAnObjectAreRejectedBySiteBuilder(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Unknown render option: unsupported');
+        $this->expectExceptionMessage('render_options must be a JSON object, got a list');
 
-        (new SiteRenderer())->render($this->contentDir, $this->outputDir, 'my_collective', ['unsupported' => 'whatever']);
+        (new SiteRenderer())->render($this->contentDir, $this->outputDir, 'my_collective', ['a', 'b']);
+    }
+
+    /** ssg-library ignores an option it does not know, so a misspelled key cannot stop a publish. */
+    public function testUnknownRenderOptionsAreIgnoredBySiteBuilder(): void
+    {
+        self::assertGreaterThan(
+            0,
+            (new SiteRenderer())->render($this->contentDir, $this->outputDir, 'my_collective', ['unsupported' => 'whatever']),
+        );
     }
 }

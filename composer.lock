@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "351a99ab426f58d19bf2d6157a7e9ca2",
+    "content-hash": "08d1cef2b5500ad81142bd593fa4ab7e",
     "packages": [
         {
             "name": "dflydev/dot-access-data",
@@ -1296,11 +1296,11 @@
         },
         {
             "name": "nextcloud-publish/ssg-library",
-            "version": "0.4.0",
+            "version": "0.5.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nextcloud-publish/ssg-library.git",
-                "reference": "9dd4f9c8be5deb2f801d96df23762b76734f83f0"
+                "reference": "1736af7caeb37a5669e8e9fab2a751c6cb27b605"
             },
             "require": {
                 "ext-json": "*",
@@ -1334,7 +1334,7 @@
                 "AGPL-3.0-or-later"
             ],
             "description": "CommonMark-based static site generator for Collectives page exports",
-            "time": "2026-11-25T10:44:19+00:00"
+            "time": "2026-12-11T12:09:25+00:00"
         },
         {
             "name": "psr/cache",

@@ -64,8 +64,9 @@ publish checks every field before it enqueues a job: `static_site_id` is a lower
 fields without checking them again, and `static_site_id`, `build_id` and `slug` become
 directory names. `slug` and `title` are separate fields because the slug excludes spaces.
 
-Neither publish nor the worker checks `render_options`: ssg-library validates it and lists the
-supported options under
+Neither publish nor the worker checks `render_options`. ssg-library ignores unknown keys and
+unsupported values, using the defaults instead, and rejects only a value that is not a JSON object.
+It lists the supported options under
 [Render options](https://github.com/nextcloud-publish/ssg-library#render-options).
 
 Each attempt starts from an empty workdir. `SsgLab\SiteBuilder` never clears its output
@@ -77,7 +78,7 @@ directory, so reusing one would republish pages that were deleted from the colle
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Success           | `SITES_DIR/<slug>/` is replaced, the build tree is cleared, and `published` is PATCHed with the `publish_url`, after `static_site.status` is set to `published` |
 | Transient failure | rethrown, and the transport redelivers after 15s. `max_retries: 1` gives two build attempts; on the second failure `BuildFailureHandler` deletes the build tree and PATCHes `failed`; first, a create removes the published site and the `static_site` entry, an update keeps the site and marks the entry `failed` |
-| Permanent failure | reported `failed` on the first delivery, never retried, after the same cleanup as a transient failure. Caused by an archive with no Markdown page, invalid `render_options`, or a callback answered with a 3xx or a 4xx other than 408 and 429 |
+| Permanent failure | reported `failed` on the first delivery, never retried, after the same cleanup as a transient failure. Caused by an archive with no Markdown page, `render_options` that is not a JSON object, or a callback answered with a 3xx or a 4xx other than 408 and 429 |
 
 The callback body is `{"status": "published", "data": {"publish_url": ...}}`,
 `{"status": "deleted", "data": {}}` or `{"status": "failed", "data": {"error_message": ...}}`,
