@@ -21,8 +21,7 @@ final class ArchiveExtractor
 
     /**
      * How much of tar's output reaches the exception.
-     * Tar prints a line per problem member, and the message travels in an ErrorDetailsStamp as an AMQP header on retry.
-     * Setting size limits to avoid exceeding the AMQP frame_max limit of 128 KiB at the next try.
+     * Tar prints a line per problem member, and the message is logged and stored with the queued retry.
      */
     private const MAX_TAR_OUTPUT_LINES = 5;
     private const MAX_TAR_OUTPUT_CHARS = 1000;
