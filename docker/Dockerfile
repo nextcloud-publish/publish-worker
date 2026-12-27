@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 
-# publish-worker consuming q.builds.
+# publish-worker consuming the builds queue.
 # Build context is the repo root: docker build -f docker/Dockerfile .
 FROM alpine:latest
 
 # openssl, zip and git are for composer: ssg-library comes from its git repository.
 RUN apk add --no-cache \
-        php85 php85-pecl-amqp php85-pcntl \
+        php85 php85-pcntl \
         php85-ctype php85-iconv php85-simplexml \
         php85-dom php85-mbstring php85-tokenizer php85-xml php85-xmlwriter \
         php85-curl php85-phar php85-openssl php85-zip php85-pdo_pgsql \
@@ -39,4 +39,4 @@ USER publish-worker
 RUN php bin/console cache:warmup
 
 CMD ["php", "bin/console", "messenger:consume", "builds", \
-     "--time-limit=3600", "--memory-limit=512M"]
+     "--keepalive", "--time-limit=3600", "--memory-limit=512M"]

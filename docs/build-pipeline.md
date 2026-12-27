@@ -3,7 +3,7 @@
 How `publish-worker` turns a `BuildJob` into a published site.
 
 ```text
-q.builds ─► reset ─► download ─► extract ─► render ─► publish ─► callback
+builds ─► reset ─► download ─► extract ─► render ─► publish ─► callback
 ```
 
 [BuildJobHandler](../src/Message/BuildJobHandler.php) runs the sequence and reports success.
@@ -55,7 +55,7 @@ count is the build budget.
 
 | Thrown | Means | Result |
 | --- | --- | --- |
-| `\RuntimeException` | may succeed next time: disk, network, broker | retried |
+| `\RuntimeException` | may succeed next time: disk, network, database, a worker that died | retried |
 | `\InvalidArgumentException` | cannot succeed: archive with no pages, nothing rendered, invalid render options, callback rejected | the handler wraps it in `UnrecoverableMessageHandlingException`, reported on the first attempt |
 
 Classes in `src/Job` throw only these two SPL exceptions. Messenger's exception is used only in
@@ -63,20 +63,22 @@ Classes in `src/Job` throw only these two SPL exceptions. Messenger's exception 
 the delay before the client hears about it.
 
 `BuildFailureHandler` subscribes to `WorkerMessageFailedEvent` instead of catching in the
-handler, because some failures never reach the handler: a message requeued after
-`consumer_timeout` arrives redelivered, and `RejectRedeliveredMessageMiddleware` throws before
-the handler runs. The subscriber has priority 0, so it runs after
-`SendFailedMessageForRetryListener` (100) has set `willRetry()`.
+handler, because some failures never reach the handler, such as a build whose worker died. The
+subscriber has priority 0, so it runs after `SendFailedMessageForRetryListener` (100) has set
+`willRetry()`.
 
-That requeue uses up an attempt, so a build that runs longer than `consumer_timeout` (120 s
-dev, 300 s prod) is reported `failed` even if it would have succeeded.
+### A worker that dies
 
-The retry strategy has `jitter: 0`: the delay is part of the delay queue's name, so jitter
-would declare a new queue per message and attempt.
+The queue is publish's table `messenger_messages`. A worker sets `delivered_at` when it takes a
+message, and `--keepalive` renews it every 5 s, so a build may take longer than
+`redeliver_timeout`. A worker that dies stops renewing it, and after 120 s another one takes the
+message.
 
-The broker must declare the `delays` exchange. With `auto_setup: false`, Messenger still binds
-its delay queues to it, and a missing exchange stops the consumer on its first retry. publish
-declares it in `docker/dev/rabbitmq/definitions.json`.
+Messenger does not count that as a failure, so a build that kills its worker would come back
+forever. [CrashedBuildMiddleware](../src/Messenger/CrashedBuildMiddleware.php) counts the
+deliveries in the `X-Deliveries` header of the stored message and throws on the second one,
+which uses up an attempt: the build is retried once, then reported `failed` with
+`The worker stopped during the build.`
 
 ## Status in publish's database
 
@@ -106,7 +108,7 @@ a delete by the site's id alone:
 UPDATE static_site SET status = 'failed' WHERE id = :static_site_id AND build_id = :build_id
 ```
 
-`src/Job/StaticSiteStatusStore.php` is the only SQL.
+`src/Job/StaticSiteStatusStore.php` holds all SQL on this table.
 
 - The order is files, then entry, then callback. On success: publish, then status, then
   callback, so the database holds the result even when the callback fails. A retried build sets
@@ -122,8 +124,8 @@ UPDATE static_site SET status = 'failed' WHERE id = :static_site_id AND build_id
   logged as `Could not delete static_site entry in the database`, and the `failed` callback is
   sent anyway. The entry then stays, and the client's next POST of the site gets a `409` until
   an operator removes it.
-- The worker owns no schema. The table is publish's migration; `tests/fixtures/static_site.sql`
-  is the copy the tests check the SQL against.
+- The worker owns no schema. The tables come from publish's migrations; `tests/fixtures/` holds
+  the copies the tests check the SQL against.
 
 ## Callback
 
@@ -149,14 +151,11 @@ A `PATCH` to `callback_status_url` with one of three bodies:
 
 ## Not covered by the tests
 
-`InMemoryTransportFactory` ignores its options, so nothing under `options:` in
-`messenger.yaml` is tested: the queue, the quorum argument, the `exchange:` block and the
-`delays` exchange. SIGTERM handling, `consumer_timeout`, readability across uids and a real
-`EXDEV` are not tested either; `EXDEV` is approximated with `/dev/shm`.
-
-Whether `messenger:consume builds` survives its first retry is only tested by running
-publish's dev stack.
+SIGTERM handling, `--keepalive`, readability across uids and a real `EXDEV` are not tested;
+`EXDEV` is approximated with `/dev/shm`.
 
 [MessengerConfigTest](../tests/Messenger/MessengerConfigTest.php) covers the retry budget and
-the subscriber wiring. [BuildJobContractTest](../tests/Message/BuildJobContractTest.php) covers
+the subscriber wiring.
+[CrashedBuildMiddlewareTest](../tests/Messenger/CrashedBuildMiddlewareTest.php) covers the Postgres
+queue and a worker that dies. [BuildJobContractTest](../tests/Message/BuildJobContractTest.php) covers
 the message format shared with publish.

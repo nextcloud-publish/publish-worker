@@ -50,7 +50,6 @@ services:
             $buildsDir: '%env(BUILDS_DIR)%'
             $sitesDir: '%env(SITES_DIR)%'
 
-    # The PATCH runs while the message is unacked, so keep these well below consumer_timeout.
     App\Job\StatusNotifier:
         arguments:
             $timeoutSeconds: '%env(int:CALLBACK_TIMEOUT_SECONDS)%'

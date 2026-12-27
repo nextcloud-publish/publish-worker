@@ -1,48 +1,43 @@
 # see https://symfony.com/doc/current/messenger.html
 framework:
     messenger:
+        buses:
+            messenger.bus.default:
+                middleware:
+                    - App\Messenger\CrashedBuildMiddleware
+
         transports:
             builds:
-                # Same env var and serializer as the publish API's transport.
-                dsn: '%env(AMQP_DSN)%'
+                # publish's database, which StaticSiteStatusStore uses too.
+                dsn: 'doctrine://default'
+
+                # Must match the serializer in publish's messenger.yaml.
                 serializer: messenger.transport.symfony_serializer
 
                 options:
-                    # The broker imports its topology from publish/docker/dev/rabbitmq/definitions.json,
-                    # including the `delays` exchange the retry delay queues bind to.
+                    # Must match queue_name in publish's messenger.yaml.
+                    queue_name: builds
+
+                    # A migration in publish creates the table messenger_messages.
                     auto_setup: false
 
-                    # Must match `heartbeat` in publish/docker/dev/rabbitmq/rabbitmq.conf.
-                    heartbeat: '%env(int:AMQP_HEARTBEAT)%'
-
-                    queues:
-                        q.builds:
-                            # Without it, `messenger:stats` declares q.builds as a classic queue and fails against the quorum queue.
-                            arguments:
-                                x-queue-type: quorum
-
-                    # The default exchange, which routes by queue name.
-                    exchange:
-                        name: ''
-                        default_publish_routing_key: q.builds
+                    # Seconds without a keepalive after which another worker takes the build over.
+                    # Every worker needs --keepalive, or a longer build runs twice.
+                    redeliver_timeout: 120
 
                 retry_strategy:
-                    # Two build attempts in total. A redelivery after consumer_timeout also counts as one.
+                    # Two build attempts in total. A build whose worker crashed counts as one, see CrashedBuildMiddleware.
                     max_retries: 1
                     delay: 15000
                     multiplier: 4
                     max_delay: 60000
-                    # The delay is part of the delay queue name, so jitter would declare a new queue per attempt.
                     jitter: 0
 
-                # No failure_transport: on the last attempt BuildFailureHandler reports `failed` and the message is acked.
-
-        # No doctrine_ping_connection or doctrine_close_connection middleware: both need the ORM, which
-        # the worker does not have. App\Messenger\FreshDatabaseConnection does their job with DBAL only.
+                # No failure_transport: on the last attempt BuildFailureHandler reports `failed` and the message is removed.
 
 when@test:
     framework:
         messenger:
             transports:
-                # No broker in tests. Merged over the block above, so `options` must still resolve.
+                # CrashedBuildMiddlewareTest covers the Postgres transport.
                 builds: 'in-memory://'

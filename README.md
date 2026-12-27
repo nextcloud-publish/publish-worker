@@ -20,13 +20,12 @@ This worker does not run on its own. `publish` is the other half of the service 
 everything this repo does not:
 
 - the HTTP API users publish through, which enqueues one `BuildJob` per build
-- the RabbitMQ broker and its topology (the `q.builds` queue, the `delays` exchange, the
-  user and the permissions), imported from
-  `publish/docker/dev/rabbitmq/definitions.json` at boot
+- the Postgres database with the build queue (`messenger_messages`) and the sites
+  (`static_site`), and its migrations
 - the compose stack for the whole service, which builds this repo from a sibling checkout
 - the validation of every `BuildJob` field
 
-Without a running `publish` there is no broker to connect to and no job to build.
+Without a running `publish` there is no queue to read and no job to build.
 
 `App\Message\BuildJob` declares the same namespace, class name and property names as
 publish's message class, so the two have to change together. Messenger resolves the target
@@ -35,12 +34,13 @@ parameter names, so a mismatch on either breaks decoding.
 
 ## Queueing
 
-`config/packages/messenger.yaml` wires the `builds` transport to the broker.
+`config/packages/messenger.yaml` wires the `builds` transport to the table
+`messenger_messages` in publish's database.
 `config/services.yaml` registers `BuildJobHandler` against it for `App\Message\BuildJob`.
 `config/packages/property_info.yaml` enables the constructor extractor the serializer
 needs to build the readonly class.
 
-The transport declares no topology (`auto_setup: false`), because the broker owns it.
+The transport does not create the table (`auto_setup: false`), because publish's migration does.
 
 A body that is not valid JSON, or that does not resolve to `BuildJob`, is rejected by the
 serializer and never reaches the handler. The fields the handler reads:
@@ -88,25 +88,19 @@ Callback delivery is at-least-once. Receivers must dedupe on `(callback_status_u
 treat a terminal status as final. The payload is specified in
 [docs/build-pipeline.md](docs/build-pipeline.md).
 
-> Retries need the `delays` direct exchange on the broker. Without it the consumer dies
-> on its first retry.
-
 ## Requirements
 
 - PHP >= 8.5 and [Composer](https://getcomposer.org/) for local runs. This is the
   version the runtime image ships, so there is only one supported PHP.
 - [Docker](https://www.docker.com/) with Compose v2 for the containerized dev stack.
-- A running `publish` RabbitMQ broker (see [Docker](#docker)). This repo does not run
-  its own, and the broker must declare the `delays` exchange.
-- publish's Postgres, migrated by publish. The worker owns no schema: for the build publish
+- publish's Postgres, migrated by publish (see [Docker](#docker)). The worker owns no schema: it
+  takes the builds from `messenger_messages`, and for the build publish
   enqueued last it sets `static_site.status` to `published`, or deletes the entry if the build fails.
 
 ## Environment variables
 
 | Variable                        | Required | Default                | Description                                                                                      |
 | ------------------------------- | -------- | ---------------------- | ------------------------------------------------------------------------------------------------ |
-| `AMQP_DSN`                      | yes      | none                   | RabbitMQ connection string, e.g. `amqp://publish:secret@rabbitmq:5672/%2f`                       |
-| `AMQP_HEARTBEAT`                | no       | `10`                   | AMQP heartbeat in seconds; must match the broker's setting                                       |
 | `DATABASE_URL`                  | yes      | none                   | publish's Postgres, e.g. `postgresql://publish:secret@postgres:5432/publish?serverVersion=18`    |
 | `BUILDS_DIR`                    | no       | `var/builds`           | Build scratch root. The worker creates `<build_id>/input` and `/output` under it                 |
 | `SITES_DIR`                     | no       | `var/sites`            | Where finished sites are published, as `<slug>/`. An external nginx serves this                  |
@@ -114,12 +108,12 @@ treat a terminal status as final. The payload is specified in
 | `DOWNLOAD_TIMEOUT_SECONDS`      | no       | `30`                   | Idle timeout of the content download                                                             |
 | `DOWNLOAD_MAX_DURATION_SECONDS` | no       | `300`                  | Maximum total duration of the content download                                                   |
 | `CALLBACK_TIMEOUT_SECONDS`      | no       | `5`                    | Idle timeout of the status callback PATCH                                                        |
-| `CALLBACK_MAX_DURATION_SECONDS` | no       | `10`                   | Maximum total duration of the status callback PATCH; keep it well below `consumer_timeout`       |
+| `CALLBACK_MAX_DURATION_SECONDS` | no       | `10`                   | Maximum total duration of the status callback PATCH                                              |
 | `LOG_LEVEL`                     | no       | `info`, `debug` in dev | Lowest level logged: `debug`, `info`, `notice`, `warning`, `error`                               |
 | `SENTRY_DSN`                    | no       | none                   | Sentry or GlitchTip DSN; prod only, unset sends nothing                                          |
 
 The two directory defaults are relative to the project directory, so in the image they are
-`/publish-worker/var/builds` and `/publish-worker/var/sites`. `AMQP_DSN` and `PUBLISH_BASE_URL`
+`/publish-worker/var/builds` and `/publish-worker/var/sites`. `DATABASE_URL` and `PUBLISH_BASE_URL`
 have no fallback: an unset one stops the deployment rather than being guessed. A wrong
 `SITES_DIR` lets builds succeed and publish where nothing serves them. A wrong
 `PUBLISH_BASE_URL` reports a `publish_url` that does not resolve.
@@ -181,13 +175,13 @@ the last attempt.
 ```bash
 composer install
 APP_ENV=dev \
-AMQP_DSN="amqp://publish:secret@localhost:5672/%2f" \
+DATABASE_URL="postgresql://publish:secret@127.0.0.1:5432/publish?serverVersion=18&charset=utf8" \
 PUBLISH_BASE_URL=http://localhost:8081 \
-php bin/console messenger:consume builds
+php bin/console messenger:consume builds --keepalive
 ```
 
-This needs a RabbitMQ broker at that DSN (publish's dev stack exposes `5672` on
-`127.0.0.1`) and `ext-amqp` on the host.
+This needs publish's Postgres at that URL (publish's dev stack exposes `5432` on
+`127.0.0.1`) and `ext-pdo_pgsql` on the host.
 
 ## Docker
 
@@ -210,9 +204,10 @@ docker build --pull -f docker/Dockerfile -t publish-worker .
 The build context is the repo root, so `.dockerignore` stays there. `--pull` fetches the
 current `alpine:latest`; a local copy older than Alpine 3.23 has no `php85` packages.
 
-The image is Alpine with Alpine's PHP 8.5 packages, `ext-amqp` and `pcntl` included. It runs
-`messenger:consume builds --time-limit=3600 --memory-limit=512M`, so it exits every hour and
-must run under a restart policy. Other limits are set with `command:` in the compose file.
+The image is Alpine with Alpine's PHP 8.5 packages, `pdo_pgsql` and `pcntl` included. It runs
+`messenger:consume builds --keepalive --time-limit=3600 --memory-limit=512M`, so it exits every
+hour and must run under a restart policy. Other limits are set with `command:` in the compose
+file, which must keep `--keepalive`: without it another worker takes over a build after 120 s.
 
 The worker runs as the user `publish-worker`, uid and gid 10001; `--build-arg UID=… GID=…` changes
 them. The host gives that uid the directories mounted at `/publish-worker/var/builds`,
@@ -221,8 +216,9 @@ ids instead (`PUBLISH_WORKER_UID`/`PUBLISH_WORKER_GID`, default 1000).
 
 PHP reads its time zone from `TZ`, default UTC.
 
-`pcntl` is what lets Symfony install its `SIGTERM` handler. Without it `docker stop`
-kills the worker mid-build, the message is redelivered, and a build attempt is spent.
+`pcntl` is what lets Symfony install its `SIGTERM` handler and run `--keepalive`. On `docker stop`
+the worker finishes its build first; if Docker kills it before that, the message is redelivered
+after 120 s and a build attempt is spent.
 
 `vendor/` is installed at image build time. Compose keeps it behind an anonymous volume
 so the `/publish-worker` bind mount does not shadow it. After changing `composer.json`, rebuild
@@ -280,20 +276,17 @@ Postgres, run the rest:
 php bin/phpunit --exclude-group database
 ```
 
-`StaticSiteStatusStoreTest` recreates `static_site` from `tests/fixtures/static_site.sql`, a copy
-of publish's migration. Update the copy when publish changes the table.
+`StaticSiteStatusStoreTest` and `CrashedBuildMiddlewareTest` recreate `static_site` and
+`messenger_messages` from `tests/fixtures/`, copies of publish's migrations. Update a copy when
+publish changes the table.
 
 The tests use real collaborators rather than mocks, because the classes are `final` and PHP
 cannot mock them. `MockHttpClient` replaces the network and a temp directory replaces the
 volumes. Status codes, broken transfers, traversal attempts, staging and the swap,
 cross-mount copies, cleanup, failure reporting and error redaction all run offline.
 
-Passing tests say nothing about whether `messenger:consume builds` survives its first
-retry. `InMemoryTransportFactory` discards every transport option, so nothing under
-`options:` in `messenger.yaml` is exercised, including the `delays` exchange the broker
-must declare.
-[docs/build-pipeline.md](docs/build-pipeline.md#not-covered-by-the-tests) lists
-what that leaves uncovered and which dev-stack checks cover it instead.
+[docs/build-pipeline.md](docs/build-pipeline.md#not-covered-by-the-tests) lists what the tests
+do not cover.
 
 PHPStan checks `src/` and `tests/` at level 10. It reads the service container of the dev
 environment, so warm that cache first:
@@ -339,13 +332,12 @@ src/
     StaticSiteStatusStore.php   sets or deletes the static_site entry in publish's database
     Filesystem.php              filesystem helpers; every error carries the OS message
   Message/
-    BuildJob.php                the message shape for q.builds, mirroring publish's message class
+    BuildJob.php                the message shape for the builds queue, mirroring publish's message class
     BuildJobHandler.php         registered in services.yaml, runs the build and reports it published
     BuildFailureHandler.php     reports a build that ran out of attempts, deletes it, and keeps
                                 volume paths out of what the client is sent
   Messenger/
-    FreshDatabaseConnection.php closes the database connection when a message arrives, so a
-                                build never runs on a connection that died while the worker idled
+    CrashedBuildMiddleware.php  fails a build whose worker died, so the crash counts as an attempt
   Logging/
     BuildContextProcessor.php   adds the build being handled to every log line
     SentryMessageContext.php    gives every message its own Sentry breadcrumbs

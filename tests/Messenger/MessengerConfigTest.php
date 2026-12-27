@@ -7,11 +7,9 @@ namespace App\Tests\Messenger;
 use App\Message\BuildJob;
 use App\Message\BuildOperation;
 use App\Message\BuildFailureHandler;
-use App\Messenger\FreshDatabaseConnection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
-use Symfony\Component\Messenger\Event\WorkerMessageReceivedEvent;
 use Symfony\Component\Messenger\Exception\NoHandlerForMessageException;
 use Symfony\Component\Messenger\Retry\RetryStrategyInterface;
 use Symfony\Component\Messenger\Stamp\ConsumedByWorkerStamp;
@@ -22,11 +20,7 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 /**
  * Covers the retry budget the container actually built, rather than the YAML describing it.
  *
- * InMemoryTransportFactory discards the whole options array, so nothing under `options:` in
- * messenger.yaml is exercised by any test in this repo: not the queue name, the quorum
- * argument, the exchange block, or the delays exchange the retries need on the broker.
- * retry_strategy is the one part that is a real service, and this is the only place it is
- * checked. docs/build-pipeline.md covers the rest, which only the dev stack can reach.
+ * InMemoryTransportFactory discards the whole options array; CrashedBuildMiddlewareTest covers those with Postgres.
  */
 final class MessengerConfigTest extends KernelTestCase
 {
@@ -87,16 +81,13 @@ final class MessengerConfigTest extends KernelTestCase
         );
     }
 
-    /**
-     * Exact equality holds only because jitter is 0, so this pins that setting as well as the delay.
-     * Jitter would also put a different number in the delay queue's name, declaring a fresh queue per message per attempt.
-     */
+    /** Exact equality holds only because jitter is 0, so this pins that setting as well as the delay. */
     public function testTheOnlyBackoffIsFifteenSeconds(): void
     {
         self::assertSame(15_000, $this->strategy()->getWaitingTime($this->envelopeAtRetry(0)));
     }
 
-    /** The when@test override applied, so no test can reach a real broker. */
+    /** The when@test override applied, so no test reaches a real queue by accident. */
     public function testTheBuildsTransportIsInMemoryUnderTest(): void
     {
         self::bootKernel();
@@ -125,23 +116,6 @@ final class MessengerConfigTest extends KernelTestCase
         );
 
         self::assertContains(BuildFailureHandler::class, $classes);
-    }
-
-    /** Registered by autoconfiguration, like the failure reporter: without it a dead connection breaks every later build. */
-    public function testTheFreshConnectionListenerIsSubscribedToTheWorkerEvent(): void
-    {
-        self::bootKernel();
-
-        $listeners = self::getContainer()
-            ->get('event_dispatcher')
-            ->getListeners(WorkerMessageReceivedEvent::class);
-
-        $classes = array_map(
-            static fn (callable $l): string => get_debug_type(\is_array($l) ? $l[0] : $l),
-            $listeners,
-        );
-
-        self::assertContains(FreshDatabaseConnection::class, $classes);
     }
 
     /**

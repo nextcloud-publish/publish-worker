@@ -1,5 +1,5 @@
-# DBAL only, no ORM: the worker writes one column of publish's static_site table and
-# owns no schema. Tables, columns and migrations belong to publish.
+# DBAL only, no ORM: the worker takes the builds from publish's messenger_messages table,
+# writes one column of static_site and owns no schema. Tables, columns and migrations belong to publish.
 doctrine:
     dbal:
         url: '%env(resolve:DATABASE_URL)%'

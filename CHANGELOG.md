@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** builds are taken from the table `messenger_messages` in publish's Postgres instead
+  of RabbitMQ. A custom `command:` needs `--keepalive`, or a build over 120 seconds runs twice.
+- A build whose worker died is retried after 120 seconds; the crash counts as an attempt.
+
+### Removed
+
+- **Breaking:** `AMQP_DSN`, `AMQP_HEARTBEAT` and `ext-amqp`.
+
+### Security
+
+- league/commonmark 2.11.1, which fixes an advisory: a small Markdown file could use up the memory.
+
 ## [0.7.1] - 2026-12-21
 
 ### Changed

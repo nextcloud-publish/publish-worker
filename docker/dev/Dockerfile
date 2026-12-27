@@ -6,7 +6,7 @@ FROM alpine:latest
 
 # openssl, zip and git are for composer: ssg-library comes from its git repository.
 RUN apk add --no-cache \
-        php85 php85-pecl-amqp php85-pcntl \
+        php85 php85-pcntl \
         php85-ctype php85-iconv php85-simplexml \
         php85-dom php85-mbstring php85-tokenizer php85-xml php85-xmlwriter \
         php85-curl php85-phar php85-openssl php85-zip php85-pdo_pgsql \
@@ -32,4 +32,4 @@ RUN mkdir -p var/builds && chown -R publish-worker:publish-worker var
 USER publish-worker
 
 CMD ["php", "bin/console", "messenger:consume", "builds", \
-     "--time-limit=3600", "--memory-limit=512M"]
+     "--keepalive", "--time-limit=3600", "--memory-limit=512M"]
